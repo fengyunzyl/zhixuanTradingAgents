@@ -33,11 +33,9 @@ class TestRenderTraderProposal:
     def test_minimal_required_fields(self):
         p = TraderProposal(action=TraderAction.HOLD, reasoning="Balanced setup; no edge.")
         md = render_trader_proposal(p)
-        assert "**Action**: Hold" in md
-        assert "**Reasoning**: Balanced setup; no edge." in md
-        # The trailing FINAL TRANSACTION PROPOSAL line is preserved for the
-        # analyst stop-signal text and any external code that greps for it.
-        assert "FINAL TRANSACTION PROPOSAL: **HOLD**" in md
+        assert "**操作方向**: 持有 (Hold)" in md
+        assert "**交易理由**: Balanced setup; no edge." in md
+        assert "最终交易提案: **持有 (HOLD)**" in md
 
     def test_optional_fields_included_when_present(self):
         p = TraderProposal(
@@ -48,11 +46,11 @@ class TestRenderTraderProposal:
             position_sizing="6% of portfolio",
         )
         md = render_trader_proposal(p)
-        assert "**Action**: Buy" in md
-        assert "**Entry Price**: 189.5" in md
-        assert "**Stop Loss**: 178.0" in md
-        assert "**Position Sizing**: 6% of portfolio" in md
-        assert "FINAL TRANSACTION PROPOSAL: **BUY**" in md
+        assert "**操作方向**: 买入 (Buy)" in md
+        assert "**入场价格**: 189.5" in md
+        assert "**止损价格**: 178.0" in md
+        assert "**仓位建议**: 6% of portfolio" in md
+        assert "最终交易提案: **买入 (BUY)**" in md
 
     def test_optional_fields_omitted_when_absent(self):
         p = TraderProposal(action=TraderAction.SELL, reasoning="Guidance cut.")
@@ -60,7 +58,7 @@ class TestRenderTraderProposal:
         assert "Entry Price" not in md
         assert "Stop Loss" not in md
         assert "Position Sizing" not in md
-        assert "FINAL TRANSACTION PROPOSAL: **SELL**" in md
+        assert "最终交易提案: **卖出 (SELL)**" in md
 
 
 @pytest.mark.unit
@@ -72,9 +70,9 @@ class TestRenderResearchPlan:
             strategic_actions="Build position over two weeks; cap at 5%.",
         )
         md = render_research_plan(p)
-        assert "**Recommendation**: Overweight" in md
-        assert "**Rationale**: Bull case carried" in md
-        assert "**Strategic Actions**: Build position" in md
+        assert "**评级**: 增持 (Overweight)" in md
+        assert "**核心理由**: Bull case carried" in md
+        assert "**执行建议**: Build position" in md
 
     def test_all_5_tier_ratings_render(self):
         for rating in PortfolioRating:
@@ -84,7 +82,7 @@ class TestRenderResearchPlan:
                 strategic_actions="s",
             )
             md = render_research_plan(p)
-            assert f"**Recommendation**: {rating.value}" in md
+            assert f"({rating.value})" in md
 
 
 # ---------------------------------------------------------------------------
@@ -132,9 +130,9 @@ class TestTraderAgent:
         trader = create_trader(llm)
         result = trader(_make_trader_state())
         plan = result["trader_investment_plan"]
-        assert "**Action**: Buy" in plan
-        assert "**Entry Price**: 189.5" in plan
-        assert "FINAL TRANSACTION PROPOSAL: **BUY**" in plan
+        assert "**操作方向**: 买入 (Buy)" in plan
+        assert "**入场价格**: 189.5" in plan
+        assert "最终交易提案: **买入 (BUY)**" in plan
         # The same rendered markdown is also added to messages for downstream agents.
         assert plan in result["messages"][0].content
 
@@ -208,9 +206,9 @@ class TestResearchManagerAgent:
         rm = create_research_manager(llm)
         result = rm(_make_rm_state())
         ip = result["investment_plan"]
-        assert "**Recommendation**: Overweight" in ip
-        assert "**Rationale**: Bull case" in ip
-        assert "**Strategic Actions**: Build position" in ip
+        assert "**评级**: 增持 (Overweight)" in ip
+        assert "**核心理由**: Bull case" in ip
+        assert "**执行建议**: Build position" in ip
 
     def test_prompt_uses_5_tier_rating_scale(self):
         """The RM prompt must list all five tiers so the schema enum matches user expectations."""

@@ -53,6 +53,21 @@ class TraderAction(str, Enum):
     SELL = "Sell"
 
 
+_RATING_CN = {
+    PortfolioRating.BUY: "买入",
+    PortfolioRating.OVERWEIGHT: "增持",
+    PortfolioRating.HOLD: "持有",
+    PortfolioRating.UNDERWEIGHT: "减持",
+    PortfolioRating.SELL: "卖出",
+}
+
+_ACTION_CN = {
+    TraderAction.BUY: "买入",
+    TraderAction.HOLD: "持有",
+    TraderAction.SELL: "卖出",
+}
+
+
 # ---------------------------------------------------------------------------
 # Research Manager
 # ---------------------------------------------------------------------------
@@ -93,11 +108,11 @@ class ResearchPlan(BaseModel):
 def render_research_plan(plan: ResearchPlan) -> str:
     """Render a ResearchPlan to markdown for storage and the trader's prompt context."""
     return "\n".join([
-        f"**Recommendation**: {plan.recommendation.value}",
+        f"**评级**: {_RATING_CN[plan.recommendation]} ({plan.recommendation.value})",
         "",
-        f"**Rationale**: {plan.rationale}",
+        f"**核心理由**: {plan.rationale}",
         "",
-        f"**Strategic Actions**: {plan.strategic_actions}",
+        f"**执行建议**: {plan.strategic_actions}",
     ])
 
 
@@ -141,24 +156,24 @@ class TraderProposal(BaseModel):
 def render_trader_proposal(proposal: TraderProposal) -> str:
     """Render a TraderProposal to markdown.
 
-    The trailing ``FINAL TRANSACTION PROPOSAL: **BUY/HOLD/SELL**`` line is
-    preserved for backward compatibility with the analyst stop-signal text
-    and any external code that greps for it.
+    The trailing ``最终交易提案`` line gives downstream readers a compact
+    action summary while keeping the canonical English action token in
+    parentheses for deterministic parsing.
     """
     parts = [
-        f"**Action**: {proposal.action.value}",
+        f"**操作方向**: {_ACTION_CN[proposal.action]} ({proposal.action.value})",
         "",
-        f"**Reasoning**: {proposal.reasoning}",
+        f"**交易理由**: {proposal.reasoning}",
     ]
     if proposal.entry_price is not None:
-        parts.extend(["", f"**Entry Price**: {proposal.entry_price}"])
+        parts.extend(["", f"**入场价格**: {proposal.entry_price}"])
     if proposal.stop_loss is not None:
-        parts.extend(["", f"**Stop Loss**: {proposal.stop_loss}"])
+        parts.extend(["", f"**止损价格**: {proposal.stop_loss}"])
     if proposal.position_sizing:
-        parts.extend(["", f"**Position Sizing**: {proposal.position_sizing}"])
+        parts.extend(["", f"**仓位建议**: {proposal.position_sizing}"])
     parts.extend([
         "",
-        f"FINAL TRANSACTION PROPOSAL: **{proposal.action.value.upper()}**",
+        f"最终交易提案: **{_ACTION_CN[proposal.action]} ({proposal.action.value.upper()})**",
     ])
     return "\n".join(parts)
 
@@ -210,19 +225,18 @@ def render_pm_decision(decision: PortfolioDecision) -> str:
     """Render a PortfolioDecision back to the markdown shape the rest of the system expects.
 
     Memory log, CLI display, and saved report files all read this markdown,
-    so the rendered output preserves the exact section headers (``**Rating**``,
-    ``**Executive Summary**``, ``**Investment Thesis**``) that downstream
-    parsers and the report writers already handle.
+    so the rendered output uses Chinese section headers while preserving the
+    canonical English rating token in parentheses for downstream parsers.
     """
     parts = [
-        f"**Rating**: {decision.rating.value}",
+        f"**评级**: {_RATING_CN[decision.rating]} ({decision.rating.value})",
         "",
-        f"**Executive Summary**: {decision.executive_summary}",
+        f"**执行摘要**: {decision.executive_summary}",
         "",
-        f"**Investment Thesis**: {decision.investment_thesis}",
+        f"**投资逻辑**: {decision.investment_thesis}",
     ]
     if decision.price_target is not None:
-        parts.extend(["", f"**Price Target**: {decision.price_target}"])
+        parts.extend(["", f"**目标价**: {decision.price_target}"])
     if decision.time_horizon:
-        parts.extend(["", f"**Time Horizon**: {decision.time_horizon}"])
+        parts.extend(["", f"**持有周期**: {decision.time_horizon}"])
     return "\n".join(parts)

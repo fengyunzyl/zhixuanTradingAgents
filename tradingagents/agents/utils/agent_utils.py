@@ -34,14 +34,37 @@ def get_language_instruction() -> str:
     """Return a prompt instruction for the configured output language.
 
     Returns empty string when English (default), so no extra tokens are used.
-    Only applied to user-facing agents (analysts, portfolio manager).
-    Internal debate agents stay in English for reasoning quality.
+    Applied to every user-visible report, debate, and decision artifact.
     """
     from tradingagents.dataflows.config import get_config
     lang = get_config().get("output_language", "English")
     if lang.strip().lower() == "english":
         return ""
-    return f" Write your entire response in {lang}."
+    if lang.strip().lower() in {"chinese", "zh", "zh-cn", "中文", "简体中文"}:
+        return (
+            "\n\nLanguage requirement: Write the entire user-visible response in Simplified Chinese. "
+            "Do not use English section headings, English narrative paragraphs, or English labels. "
+            "Only keep unavoidable market or technical terms in English when they are standard usage "
+            "(for example ticker symbols, ETF, EPS, PE, MACD, RSI, KDJ, T+1, Buy/Hold/Sell rating tokens, "
+            "API/tool names, and model names). Translate headings such as Investment Plan, Core View, "
+            "Position Management, Rating, Recommendation, Executive Summary, and Strategic Actions into Chinese."
+        )
+    return f"\n\nLanguage requirement: Write the entire user-visible response in {lang}."
+
+
+def get_localized_role_label(english_label: str) -> str:
+    """Return a user-visible role label consistent with the configured language."""
+    from tradingagents.dataflows.config import get_config
+    lang = get_config().get("output_language", "English")
+    if lang.strip().lower() not in {"chinese", "zh", "zh-cn", "中文", "简体中文"}:
+        return english_label
+    return {
+        "Bull Analyst": "多方分析师",
+        "Bear Analyst": "空方分析师",
+        "Aggressive Analyst": "激进风控分析师",
+        "Conservative Analyst": "保守风控分析师",
+        "Neutral Analyst": "中性风控分析师",
+    }.get(english_label, english_label)
 
 
 def build_instrument_context(ticker: str) -> str:

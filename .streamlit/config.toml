@@ -5,3 +5,11 @@ backgroundColor = "#0a0a0a"
 secondaryBackgroundColor = "#0f0f0f"
 textColor = "#f5f1eb"
 font = "sans serif"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+headless = true
+address = "127.0.0.1"
+port = 8501

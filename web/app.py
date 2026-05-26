@@ -52,6 +52,50 @@ st.markdown(
     }
     .stApp {
         background: #0a0a0a;
+        color: #e8edf7;
+    }
+    .stApp p,
+    .stApp li,
+    .stApp div[data-testid="stMarkdownContainer"],
+    .stApp div[data-testid="stMarkdownContainer"] p,
+    .stApp div[data-testid="stMarkdownContainer"] li {
+        color: #d9e1ee !important;
+        line-height: 1.85;
+    }
+    .stApp div[data-testid="stMarkdownContainer"] h1,
+    .stApp div[data-testid="stMarkdownContainer"] h2,
+    .stApp div[data-testid="stMarkdownContainer"] h3,
+    .stApp div[data-testid="stMarkdownContainer"] h4,
+    .stApp div[data-testid="stMarkdownContainer"] h5,
+    .stApp div[data-testid="stMarkdownContainer"] h6 {
+        color: #f8fafc !important;
+        letter-spacing: 0 !important;
+    }
+    .stApp div[data-testid="stMarkdownContainer"] strong,
+    .stApp div[data-testid="stMarkdownContainer"] b {
+        color: #ffffff !important;
+        font-weight: 700;
+    }
+    .stApp div[data-testid="stMarkdownContainer"] a {
+        color: #ff9a66 !important;
+    }
+    .stApp div[data-testid="stMarkdownContainer"] code {
+        background: #f8fafc !important;
+        color: #15803d !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 6px;
+        padding: 0.1rem 0.35rem;
+    }
+    .stApp div[data-testid="stMarkdownContainer"] blockquote {
+        border-left: 3px solid #ff8c42 !important;
+        color: #cbd5e1 !important;
+        background: #111111 !important;
+    }
+    .stApp div[data-testid="stMarkdownContainer"] table,
+    .stApp div[data-testid="stMarkdownContainer"] th,
+    .stApp div[data-testid="stMarkdownContainer"] td {
+        color: #d9e1ee !important;
+        border-color: #2a2a2a !important;
     }
     section[data-testid="stSidebar"] {
         background: #0f0f0f;
@@ -133,9 +177,9 @@ st.markdown(
 
 def _build_config() -> dict:
     config = DEFAULT_CONFIG.copy()
-    config["llm_provider"] = st.session_state.get("llm_provider", "minimax")
-    config["deep_think_llm"] = st.session_state.get("deep_think_llm", "MiniMax-M2.7")
-    config["quick_think_llm"] = st.session_state.get("quick_think_llm", "MiniMax-M2.7-highspeed")
+    config["llm_provider"] = st.session_state.get("llm_provider", "deepseek")
+    config["deep_think_llm"] = st.session_state.get("deep_think_llm", "deepseek-v4-pro")
+    config["quick_think_llm"] = st.session_state.get("quick_think_llm", "deepseek-v4-pro")
     config["data_vendors"] = {
         "core_stock_apis": "a_stock",
         "technical_indicators": "a_stock",

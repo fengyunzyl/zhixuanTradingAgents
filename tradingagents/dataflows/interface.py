@@ -25,6 +25,7 @@ from .alpha_vantage import (
 from .alpha_vantage_common import AlphaVantageRateLimitError
 from .a_stock import (
     resolve_ticker,
+    _normalize_ticker as normalize_astock_ticker,
     get_stock_data as get_astock_stock_data,
     get_indicators as get_astock_indicators,
     get_fundamentals as get_astock_fundamentals,
@@ -46,6 +47,7 @@ from .a_stock import (
 
 # Configuration and routing logic
 from .config import get_config
+from .utils import safe_ticker_component
 
 # Tools organized by category
 TOOLS_CATEGORIES = {
@@ -177,6 +179,23 @@ VENDOR_METHODS = {
     },
 }
 
+TICKER_ARG_METHODS = {
+    "get_stock_data",
+    "get_indicators",
+    "get_fundamentals",
+    "get_balance_sheet",
+    "get_cashflow",
+    "get_income_statement",
+    "get_news",
+    "get_insider_transactions",
+    "get_profit_forecast",
+    "get_concept_blocks",
+    "get_fund_flow",
+    "get_dragon_tiger_board",
+    "get_lockup_expiry",
+    "get_industry_comparison",
+}
+
 def get_category_for_method(method: str) -> str:
     """Get the category that contains the specified method."""
     for category, info in TOOLS_CATEGORIES.items():
@@ -221,9 +240,20 @@ def route_to_vendor(method: str, *args, **kwargs):
 
         vendor_impl = VENDOR_METHODS[method][vendor]
         impl_func = vendor_impl[0] if isinstance(vendor_impl, list) else vendor_impl
+        call_args = args
+
+        if vendor == "a_stock" and method in TICKER_ARG_METHODS and args:
+            config = get_config()
+            active_ticker = config.get("active_ticker")
+            try:
+                safe_ticker_component(str(args[0]))
+                ticker = normalize_astock_ticker(str(args[0]))
+            except Exception:
+                ticker = normalize_astock_ticker(str(active_ticker or args[0]))
+            call_args = (ticker, *args[1:])
 
         try:
-            return impl_func(*args, **kwargs)
+            return impl_func(*call_args, **kwargs)
         except AlphaVantageRateLimitError:
             continue  # Only rate limits trigger fallback
 

@@ -21,10 +21,21 @@ RATINGS_5_TIER: Tuple[str, ...] = (
 )
 
 _RATING_SET = {r.lower() for r in RATINGS_5_TIER}
+_CHINESE_RATING_MAP = {
+    "买入": "Buy",
+    "增持": "Overweight",
+    "持有": "Hold",
+    "减持": "Underweight",
+    "卖出": "Sell",
+}
 
 # Matches "Rating: X" / "rating - X" / "Rating: **X**" — tolerates markdown
 # bold wrappers and either a colon or hyphen separator.
 _RATING_LABEL_RE = re.compile(r"rating.*?[:\-][\s*]*(\w+)", re.IGNORECASE)
+_CHINESE_RATING_LABEL_RE = re.compile(
+    r"(?:最终评级|评级|最终决策|决策|交易信号|信号)\s*[：:：\-]\s*[*\s]*"
+    r"(买入|增持|持有|减持|卖出)"
+)
 
 
 def parse_rating(text: str, default: str = "Hold") -> str:
@@ -40,11 +51,17 @@ def parse_rating(text: str, default: str = "Hold") -> str:
         m = _RATING_LABEL_RE.search(line)
         if m and m.group(1).lower() in _RATING_SET:
             return m.group(1).capitalize()
+        m_cn = _CHINESE_RATING_LABEL_RE.search(line)
+        if m_cn:
+            return _CHINESE_RATING_MAP[m_cn.group(1)]
 
     for line in text.splitlines():
         for word in line.lower().split():
             clean = word.strip("*:.,")
             if clean in _RATING_SET:
                 return clean.capitalize()
+        for chinese, rating in _CHINESE_RATING_MAP.items():
+            if chinese in line:
+                return rating
 
     return default

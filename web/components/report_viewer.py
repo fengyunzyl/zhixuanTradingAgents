@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 import streamlit as st
@@ -60,9 +61,10 @@ def render_report(
             text-align: center;
             margin: 1rem 0 2rem;
         ">
-            <div style="font-size:0.9rem; color:#888; letter-spacing:2px;">TRADING SIGNAL</div>
+            <div style="font-size:0.9rem; color:#888; letter-spacing:2px;">交易信号</div>
             <div style="font-size:3.5rem; font-weight:900; color:{color}; margin:0.3rem 0;">
-                {signal.upper()}
+                {cn_signal}
+                <span style="font-size:1.2rem; color:#9ca3af; margin-left:0.4rem;">{signal.upper()}</span>
             </div>
             <div style="font-size:1.2rem; color:#f5f1eb;">
                 {ticker} · {trade_date}
@@ -78,6 +80,10 @@ def render_report(
     col_pdf, col_spacer = st.columns([1, 3])
     with col_pdf:
         pdf_bytes = generate_pdf(final_state, ticker, trade_date, signal)
+        pdf_dir = Path.home() / ".tradingagents" / "logs" / ticker / "TradingAgentsStrategy_logs"
+        pdf_dir.mkdir(parents=True, exist_ok=True)
+        pdf_path = pdf_dir / f"TradingAgents-Astock_{ticker}_{trade_date}.pdf"
+        pdf_path.write_bytes(pdf_bytes)
         st.download_button(
             "📥 下载 PDF 报告",
             data=pdf_bytes,
@@ -85,6 +91,7 @@ def render_report(
             mime="application/pdf",
             use_container_width=True,
         )
+        st.caption(f"已保存: {pdf_path}")
 
     st.markdown("---")
 

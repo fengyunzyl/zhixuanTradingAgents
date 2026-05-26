@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import threading
+import traceback
 from typing import Any
 
 from web.progress import PIPELINE_STAGES, ProgressTracker
@@ -72,6 +73,9 @@ def _run(ticker: str, trade_date: str, config: dict, tracker: ProgressTracker) -
     from cli.stats_handler import StatsCallbackHandler
     from tradingagents.graph.trading_graph import TradingAgentsGraph
 
+    config = dict(config)
+    config["active_ticker"] = ticker
+
     stats = StatsCallbackHandler()
 
     graph = TradingAgentsGraph(
@@ -117,6 +121,7 @@ def run_analysis_in_thread(
         try:
             _run(ticker, trade_date, config, tracker)
         except Exception as exc:
+            traceback.print_exc()
             tracker.mark_error(str(exc))
 
     t = threading.Thread(target=_target, daemon=True)

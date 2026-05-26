@@ -87,6 +87,21 @@ def _render_llm_config() -> None:
         st.session_state["deep_think_llm"] = custom_deep
 
 
+def _resolve_user_input(raw: str) -> tuple[str, str | None]:
+    """Resolve raw user input to (ticker_code, error_msg).
+
+    Accepts 6-digit codes or Chinese stock names (e.g. '宝光股份').
+    Returns (code, None) on success or ("", error_msg) on failure.
+    """
+    from tradingagents.dataflows.a_stock import resolve_ticker
+
+    try:
+        code = resolve_ticker(raw)
+        return code, None
+    except ValueError as e:
+        return "", str(e)
+
+
 def render_sidebar() -> None:
     """Render the sidebar with input controls and history."""
 

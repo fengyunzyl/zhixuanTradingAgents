@@ -30,15 +30,6 @@ def _strip_think(text: str) -> str:
     return re.sub(r"<think>.*?</think>\s*", "", text, flags=re.DOTALL).strip()
 
 
-def _strip_md_inline(text: str) -> str:
-    """Remove inline markdown formatting: **bold**, *italic*, `code`, [link](url)."""
-    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
-    text = re.sub(r"\*(.+?)\*", r"\1", text)
-    text = re.sub(r"`(.+?)`", r"\1", text)
-    text = re.sub(r"\[(.+?)\]\(.+?\)", r"\1", text)
-    return text
-
-
 def _signal_color(signal: str) -> tuple[int, int, int]:
     s = signal.upper()
     if "BUY" in s:
@@ -57,6 +48,51 @@ _REPORT_SECTIONS = [
     ("hot_money_report", "游资追踪报告"),
     ("lockup_report", "解禁/减持报告"),
 ]
+
+_UNSUPPORTED_PDF_CHARS_RE = re.compile(
+    "["
+    "\U0001F300-\U0001FAFF"
+    "\u2300-\u23FF"
+    "\u2B00-\u2BFF"
+    "\u2600-\u27BF"
+    "\uFE0F"
+    "]"
+)
+
+
+def sanitize_pdf_text(text: str) -> str:
+    """Remove markdown/control glyphs that common CJK PDF fonts cannot render."""
+    text = _strip_think(str(text))
+    text = _UNSUPPORTED_PDF_CHARS_RE.sub("", text)
+    return text.replace("\u00a0", " ")
+
+
+def _clean_inline_markdown(text: str) -> str:
+    text = sanitize_pdf_text(text)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = text.replace("`", "")
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    text = re.sub(r"(\*\*|__)(.*?)\1", r"\2", text)
+    text = re.sub(r"(\*|_)(.*?)\1", r"\2", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    return text.strip()
+
+
+def _is_table_separator(line: str) -> bool:
+    stripped = line.strip()
+    if "|" not in stripped or "-" not in stripped:
+        return False
+    cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+    return len(cells) >= 2 and all(re.fullmatch(r":?-{2,}:?", cell or "-") for cell in cells)
+
+
+def _is_table_row(line: str) -> bool:
+    stripped = line.strip()
+    return stripped.count("|") >= 2 and not _is_table_separator(stripped)
+
+
+def _split_table_row(line: str) -> list[str]:
+    return [_clean_inline_markdown(cell) for cell in line.strip().strip("|").split("|")]
 
 
 class _ReportPDF(FPDF):
@@ -92,11 +128,7 @@ class _ReportPDF(FPDF):
         self.set_y(-15)
         self._use_font("", 8)
         self.set_text_color(120, 120, 120)
-        self.cell(0, 5, f"Page {self.page_no()}/{{nb}}", align="C")
-        self.ln(4)
-        self._use_font("", 6)
-        self.set_text_color(160, 160, 160)
-        self.cell(0, 4, "仅供学习研究，不构成投资建议", align="C")
+        self.cell(0, 10, f"Page {self.page_no()}/{{nb}}", align="C")
 
     def add_cover(self) -> None:
         self.add_page()
@@ -141,105 +173,209 @@ class _ReportPDF(FPDF):
         self.set_text_color(255, 90, 31)
         self.cell(0, 10, title)
         self.ln(12)
+        self.render_markdown(content)
 
-        cleaned = _strip_think(content)
-        self._render_markdown(cleaned)
+    def _usable_width(self) -> float:
+        return self.w - self.l_margin - self.r_margin
 
-    def _render_markdown(self, text: str) -> None:
-        """Render markdown-formatted text with basic styling."""
-        lines = text.split("\n")
-        i = 0
-        while i < len(lines):
-            line = lines[i]
-            stripped = line.strip()
+    def _ensure_space(self, height: float) -> None:
+        if self.get_y() + height > self.page_break_trigger:
+            self.add_page()
 
-            # Empty line → small vertical gap
+    def _paragraph(self, text: str, *, size: int = 10, style: str = "", indent: float = 0) -> None:
+        text = _clean_inline_markdown(text)
+        if not text:
+            return
+        self._use_font(style, size)
+        self.set_text_color(44, 50, 65)
+        x = self.l_margin + indent
+        width = self._usable_width() - indent
+        self.set_x(x)
+        lines = self.multi_cell(width, 5.8, text, dry_run=True, output="LINES", wrapmode="CHAR")
+        self._ensure_space(min(max(len(lines), 1), 3) * 5.8 + 3)
+        self.set_x(x)
+        self.multi_cell(width, 5.8, text, align="L", wrapmode="CHAR")
+        self.ln(1.6)
+
+    def _heading(self, text: str, level: int) -> None:
+        text = _clean_inline_markdown(text)
+        if not text:
+            return
+        sizes = {1: 15, 2: 13, 3: 11, 4: 10}
+        top_space = {1: 4.5, 2: 3.5, 3: 2.5, 4: 2.0}
+        size = sizes.get(min(level, 4), 10)
+        self.ln(top_space.get(min(level, 4), 2.0))
+        self._ensure_space(12)
+        self._use_font("B", size)
+        self.set_text_color(255, 90, 31 if level <= 2 else 40)
+        if level >= 3:
+            self.set_text_color(31, 41, 55)
+        self.multi_cell(0, 6.5, text)
+        self.ln(1.5)
+
+    def _rule(self) -> None:
+        self.ln(2)
+        self.set_draw_color(220, 226, 235)
+        self.line(self.l_margin, self.get_y(), self.w - self.r_margin, self.get_y())
+        self.ln(4)
+
+    def _wrap_cell_text(self, text: str, width: float, style: str = "", size: float = 7.5) -> list[str]:
+        self._use_font(style, int(size))
+        lines = self.multi_cell(
+            width,
+            3.8,
+            _clean_inline_markdown(text),
+            dry_run=True,
+            output="LINES",
+            wrapmode="CHAR",
+        )
+        if not lines:
+            return [""]
+        if len(lines) > 10:
+            return lines[:9] + [lines[9][: max(0, len(lines[9]) - 1)] + ["..."]]
+        return lines
+
+    def _table_widths(self, rows: list[list[str]]) -> list[float]:
+        col_count = max(len(row) for row in rows)
+        padded_rows = [row + [""] * (col_count - len(row)) for row in rows]
+        self._use_font("", 7)
+        weights = []
+        for idx in range(col_count):
+            sample = [row[idx] for row in padded_rows[:8]]
+            max_width = max((self.get_string_width(cell[:36]) for cell in sample), default=12)
+            weights.append(max(12, min(max_width + 8, 42)))
+        total = sum(weights) or 1
+        usable = self._usable_width()
+        return [usable * weight / total for weight in weights]
+
+    def _render_table(self, rows: list[list[str]]) -> None:
+        if len(rows) < 2:
+            return
+        col_count = max(len(row) for row in rows)
+        padded = [row + [""] * (col_count - len(row)) for row in rows]
+        widths = self._table_widths(padded)
+        line_h = 3.9
+        pad = 1.3
+
+        self.ln(1)
+        for row_idx, row in enumerate(padded):
+            is_header = row_idx == 0
+            style = "B" if is_header else ""
+            size = 7 if col_count > 5 else 8
+            wrapped = [self._wrap_cell_text(cell, widths[idx] - 2 * pad, style, size) for idx, cell in enumerate(row)]
+            row_h = max(len(lines) for lines in wrapped) * line_h + 2 * pad
+            self._ensure_space(row_h + 2)
+
+            x = self.l_margin
+            y = self.get_y()
+            if is_header:
+                self.set_fill_color(255, 245, 240)
+                self.set_text_color(128, 43, 12)
+            else:
+                self.set_fill_color(252, 253, 255 if row_idx % 2 else 248)
+                self.set_text_color(47, 54, 69)
+            self.set_draw_color(217, 223, 232)
+
+            for col_idx, lines in enumerate(wrapped):
+                w = widths[col_idx]
+                self.rect(x, y, w, row_h, "DF")
+                self._use_font(style, size)
+                for line_idx, line in enumerate(lines):
+                    self.set_xy(x + pad, y + pad + line_idx * line_h)
+                    self.cell(w - 2 * pad, line_h, line)
+                x += w
+            self.set_y(y + row_h)
+        self.ln(3)
+
+    def _consume_table(self, lines: list[str], start: int) -> tuple[list[list[str]], int]:
+        rows: list[list[str]] = []
+        idx = start
+        while idx < len(lines):
+            line = lines[idx]
+            if _is_table_separator(line):
+                idx += 1
+                continue
+            if not _is_table_row(line):
+                break
+            rows.append(_split_table_row(line))
+            idx += 1
+        return rows, idx
+
+    def render_markdown(self, content: str) -> None:
+        lines = sanitize_pdf_text(content).splitlines()
+        idx = 0
+        paragraph: list[str] = []
+
+        def flush_paragraph() -> None:
+            if paragraph:
+                self._paragraph(" ".join(part.strip() for part in paragraph if part.strip()))
+                paragraph.clear()
+
+        while idx < len(lines):
+            raw = lines[idx].rstrip()
+            stripped = raw.strip()
+
             if not stripped:
-                self.ln(3)
-                i += 1
+                flush_paragraph()
+                self.ln(1.2)
+                idx += 1
                 continue
 
-            # Headings: ### → 11pt, ## → 13pt, # → 14pt
-            if stripped.startswith("###"):
-                self._use_font("B", 11)
-                self.set_text_color(50, 50, 50)
-                self.cell(0, 7, stripped.lstrip("#").strip())
-                self.ln(8)
-                i += 1
+            heading = re.match(r"^(#{1,6})\s+(.+)$", stripped)
+            alt_heading = re.match(r"^={2,}\s*(.+?)\s*={2,}$", stripped)
+            if heading:
+                flush_paragraph()
+                self._heading(heading.group(2), len(heading.group(1)))
+                idx += 1
                 continue
-            if stripped.startswith("##"):
-                self._use_font("B", 13)
-                self.set_text_color(40, 40, 40)
-                self.cell(0, 8, stripped.lstrip("#").strip())
-                self.ln(9)
-                i += 1
-                continue
-            if stripped.startswith("#"):
-                self._use_font("B", 14)
-                self.set_text_color(255, 90, 31)
-                self.cell(0, 9, stripped.lstrip("#").strip())
-                self.ln(10)
-                i += 1
+            if alt_heading:
+                flush_paragraph()
+                self._heading(alt_heading.group(1), 3)
+                idx += 1
                 continue
 
-            # Horizontal rule
-            if stripped in ("---", "***", "___"):
-                self.set_draw_color(180, 180, 180)
-                y = self.get_y() + 2
-                self.line(10, y, self.w - 10, y)
-                self.ln(6)
-                i += 1
+            if re.fullmatch(r"[-*_]{3,}", stripped):
+                flush_paragraph()
+                self._rule()
+                idx += 1
                 continue
 
-            # Bullet points (-, *, numbered)
-            if re.match(r"^[-*]\s", stripped) or re.match(r"^\d+[.)]\s", stripped):
-                self._use_font("", 10)
-                self.set_text_color(40, 40, 40)
-                if re.match(r"^[-*]\s", stripped):
-                    bullet = "  •  "
-                    body = stripped[2:].strip()
-                else:
-                    m = re.match(r"^(\d+[.)])\s*(.*)", stripped)
-                    bullet = f"  {m.group(1)} "
-                    body = m.group(2)
-                body = _strip_md_inline(body)
-                self.multi_cell(0, 5.5, bullet + body)
-                i += 1
+            if _is_table_row(stripped) and idx + 1 < len(lines) and _is_table_separator(lines[idx + 1]):
+                flush_paragraph()
+                table_rows, idx = self._consume_table(lines, idx)
+                self._render_table(table_rows)
                 continue
 
-            # Table rows (|col|col|) → render as plain text with spacing
-            if stripped.startswith("|") and stripped.endswith("|"):
-                # Skip separator rows like |---|---|
-                if re.match(r"^\|[-:\s|]+\|$", stripped):
-                    i += 1
+            bullet = re.match(r"^(\s*)([-*+])\s+(.+)$", raw)
+            ordered = re.match(r"^(\s*)(\d+[.)])\s+(.+)$", raw)
+            if bullet or ordered:
+                flush_paragraph()
+                match = bullet or ordered
+                item_text = _clean_inline_markdown(match.group(3))
+                if not item_text:
+                    idx += 1
                     continue
-                self._use_font("", 9)
-                self.set_text_color(60, 60, 60)
-                cells = [c.strip() for c in stripped.strip("|").split("|")]
-                row_text = "    ".join(_strip_md_inline(c) for c in cells)
-                self.multi_cell(0, 5, row_text)
-                i += 1
+                indent = min(len(match.group(1)) * 1.8, 12)
+                marker = "•" if bullet else match.group(2)
+                self._paragraph(f"{marker} {item_text}", size=9, indent=indent + 4)
+                idx += 1
                 continue
 
-            # Regular paragraph — collect consecutive non-special lines
-            para_lines = []
-            while i < len(lines):
-                ln = lines[i].strip()
-                if not ln or ln.startswith("#") or ln.startswith("|") or re.match(r"^[-*]\s", ln) or re.match(r"^\d+[.)]\s", ln) or ln in ("---", "***", "___"):
-                    break
-                para_lines.append(ln)
-                i += 1
-
-            if para_lines:
-                self._use_font("", 10)
-                self.set_text_color(40, 40, 40)
-                para = " ".join(para_lines)
-                para = _strip_md_inline(para)
-                self.multi_cell(0, 5.5, para)
-                self.ln(2)
+            quote = re.match(r"^>\s*(.+)$", stripped)
+            if quote:
+                flush_paragraph()
+                self.set_fill_color(249, 250, 252)
+                y = self.get_y()
+                self._paragraph(quote.group(1), size=9, indent=4)
+                self.set_draw_color(255, 140, 66)
+                self.line(self.l_margin, y, self.l_margin, self.get_y() - 1)
+                idx += 1
                 continue
 
-            i += 1
+            paragraph.append(stripped)
+            idx += 1
+
+        flush_paragraph()
 
 
 def generate_pdf(final_state: dict[str, Any], ticker: str, trade_date: str, signal: str) -> bytes:
@@ -269,11 +405,11 @@ def generate_pdf(final_state: dict[str, Any], ticker: str, trade_date: str, sign
 
     trader_decision = final_state.get("trader_investment_decision", "")
     if trader_decision:
-        pdf.add_section("交易员决策", _strip_think(str(trader_decision)))
+        pdf.add_section("交易员决策", sanitize_pdf_text(str(trader_decision)))
 
     inv_plan = final_state.get("investment_plan", "")
     if inv_plan:
-        pdf.add_section("最终投资建议", _strip_think(str(inv_plan)))
+        pdf.add_section("最终投资建议", sanitize_pdf_text(str(inv_plan)))
 
     risk = final_state.get("risk_debate_state")
     if risk and isinstance(risk, dict):
@@ -290,6 +426,6 @@ def generate_pdf(final_state: dict[str, Any], ticker: str, trade_date: str, sign
 
     final_decision = final_state.get("final_trade_decision", "")
     if final_decision:
-        pdf.add_section("最终决策", _strip_think(str(final_decision)))
+        pdf.add_section("最终决策", sanitize_pdf_text(str(final_decision)))
 
     return bytes(pdf.output())
