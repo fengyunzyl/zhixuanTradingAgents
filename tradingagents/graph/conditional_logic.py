@@ -74,7 +74,9 @@ class ConditionalLogic:
             state["investment_debate_state"]["count"] >= 2 * self.max_debate_rounds
         ):  # 3 rounds of back-and-forth between 2 agents
             return "Research Manager"
-        if state["investment_debate_state"]["current_response"].startswith("Bull"):
+        # current_response 前缀在中文模式下被 get_localized_role_label 替换成"多方/空方分析师"，
+        # 这里同时识别英文和中文前缀，避免路由失败
+        if state["investment_debate_state"]["current_response"].startswith(("Bull", "多方")):
             return "Bear Researcher"
         return "Bull Researcher"
 
