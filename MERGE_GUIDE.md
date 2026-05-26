@@ -104,12 +104,26 @@
 
 | 项目 | 状态 |
 |---|---|
-| Fork 完成 | ⬜ 待你操作 |
-| Remote 配置 | ⬜ |
-| my-mods 分支创建 | ⬜ |
-| 推送到你的 fork | ⬜ |
+| Fork 完成 | ✅ `https://github.com/fengyunzyl/zhixuanTradingAgents` |
+| Remote 配置 | ✅ origin=fork, upstream=原仓库 |
+| backup tag | ✅ `backup-init-20260526` |
+| my-mods 分支创建 | ✅ commit `b2ed94e` |
+| 推送到你的 fork | ⬜ **等你在终端手动 push 一次（首次认证）** |
 | 首次合并 14 个上游 commit | ⬜ |
 | 对齐到上游 commit | （待填） |
+
+## 关于 GitHub 认证（首次需要做一次）
+
+首次 push 需要你在终端跑：
+```bash
+cd /Users/zhaiyalin/Desktop/MY/myself/newlianghua
+git push -u origin my-mods
+```
+- Username: `fengyunzyl`
+- Password: **Personal Access Token**（不是 GitHub 登录密码）
+  - 没有的话去 https://github.com/settings/tokens 生成（勾 `repo` scope）
+
+输一次 token 后 macOS keychain 会记住，以后我可以直接 push。
 
 ---
 
