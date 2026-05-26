@@ -107,10 +107,28 @@
 | Fork 完成 | ✅ `https://github.com/fengyunzyl/zhixuanTradingAgents` |
 | Remote 配置 | ✅ origin=fork, upstream=原仓库 |
 | backup tag | ✅ `backup-init-20260526` |
-| my-mods 分支创建 | ✅ commit `b2ed94e` |
-| 推送到你的 fork | ⬜ **等你在终端手动 push 一次（首次认证）** |
-| 首次合并 14 个上游 commit | ⬜ |
-| 对齐到上游 commit | （待填） |
+| my-mods 分支创建 | ✅ |
+| 推送到你的 fork | ✅ |
+| 首次合并 14 个上游 commit | ✅ 2026-05-26 |
+| 对齐到上游 commit | ✅ `2ba585a`（v0.2.7） |
+| merge 完成 tag | ✅ `merged-upstream-v0.2.7-20260526` |
+| 测试通过情况 | ✅ 107/107（`test_google_api_key` 因可选依赖跳过） |
+
+### 这次合并做的决策记录
+
+- **a_stock.py**: 整体取上游（路线 A）—— akshare 移除 + v0.2.7 失效接口替换
+- **CLAUDE.md**: 整体取上游（更准确）
+- **`.streamlit/config.toml`**: 合并两边（暗色主题 + 你的 browser/server 配置）
+- **pyproject.toml**: 删除 akshare 依赖 + 取上游 `[google]` 可选依赖
+- **research_manager.py / trader.py**: 保留你的（带显式中文免责声明）
+- **interface.py**: 两边的 import 都保留
+- **web/app.py**: 取上游（让 sidebar 模型选择器能工作）+ 默认值改为 deepseek-v4-pro
+- **web/pdf_export.py**: 保留你的（你的实现更完整）
+
+### 已知后续问题
+
+- `langchain-google-genai` 现在是可选依赖，如需 Google 模型: `pip install -e ".[google]"`
+- 如果以前依赖 `akshare`，重新安装后 a_stock.py 已全部走直连 HTTP，不再需要
 
 ## 关于 GitHub 认证（首次需要做一次）
 
