@@ -23,7 +23,7 @@ import logging
 import math
 import re as _re
 import uuid
-import urllib.request
+from io import StringIO
 
 import pandas as pd
 import requests as _requests
@@ -164,10 +164,9 @@ def _tencent_quote(codes: list[str]) -> dict[str, dict]:
     """
     prefixed = [f"{_get_prefix(c)}{c}" for c in codes]
     url = "https://qt.gtimg.cn/q=" + ",".join(prefixed)
-    req = urllib.request.Request(url)
-    req.add_header("User-Agent", "Mozilla/5.0")
-    resp = urllib.request.urlopen(req, timeout=10)
-    raw = resp.read().decode("gbk")
+    resp = _requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
+    resp.encoding = "gbk"
+    raw = resp.text
 
     result = {}
     for line in raw.strip().split(";"):
@@ -252,7 +251,9 @@ def _ths_eps_forecast(code: str) -> pd.DataFrame:
     }
     r = _requests.get(url, headers=headers, timeout=15)
     r.encoding = "gbk"
-    dfs = pd.read_html(r.text)
+    # pandas >= 2.1 deprecates passing raw HTML strings to read_html;
+    # wrap in StringIO to avoid "[Errno 2] No such file or directory: <!DOCTYPE HTML>"
+    dfs = pd.read_html(StringIO(r.text))
     # Find the table containing EPS data
     for df in dfs:
         cols = [str(c) for c in df.columns]
